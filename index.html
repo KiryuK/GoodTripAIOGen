@@ -173,6 +173,7 @@ td.val.chg select, td.val.chg input[type="number"] { background-color: var(--gol
 td.val.a { color: var(--soul); }
 td.val.b { color: var(--red); }
 td .info { display: block; color: var(--pencil); font-size: 14.5px; line-height: 1.35; }
+.rep { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--pencil); border-radius: 3px; color: var(--pencil); font-size: 12px; line-height: 1.5; vertical-align: 1px; white-space: nowrap; }
 .empty { padding: 24px; color: var(--pencil); margin: 0; font-size: 18px; }
 /* a plain backing, so the backdrop's doodles never sit behind the text */
 footer { font-size: 14px; color: var(--pencil); text-align: center; background: var(--backdrop); padding: 6px 10px; border-radius: 8px; }
@@ -482,7 +483,7 @@ footer { font-size: 14px; color: var(--pencil); text-align: center; background: 
       }
       if (hit) changed++;
       if (only && !hit) continue;
-      group.rows.push(`<tr><td>${esc(o.label || r.key)}<span class="info">${esc(o.info || "")}</span></td>${cells}</tr>`);
+      group.rows.push(`<tr><td>${esc(o.label || r.key)}${repTag(o)}<span class="info">${esc(o.info || "")}</span></td>${cells}</tr>`);
     }
     for (const g of groups) {
       if (!g.rows.length) continue;
@@ -658,7 +659,7 @@ footer { font-size: 14px; color: var(--pencil); text-align: center; background: 
         cells = `<td class="val edit${va.changed ? " chg" : ""}">${control(it.page.id, it.key)}</td><td class="val">${esc(rowValue(null, it.key).text)}</td>`;
       }
       const where = it.page.name + (it.section ? " › " + it.section : "");
-      body += `<tr><td><span class="where-in">${esc(where)}</span>${marked(it.label, query)}<span class="info">${marked(o.info || "", query)}</span></td>${cells}</tr>`;
+      body += `<tr><td><span class="where-in">${esc(where)}</span>${marked(it.label, query)}${repTag(o)}<span class="info">${marked(o.info || "", query)}</span></td>${cells}</tr>`;
     }
     return { body, n: hits.length };
   }
@@ -789,6 +790,8 @@ footer { font-size: 14px; color: var(--pencil); text-align: center; background: 
     const back = $(focus);
     if (back) back.focus();
   }
+  //a setting for what only Repentance has: hidden from the mod's menus on Afterbirth+
+  function repTag(o) { return o && o.rep ? ' <span class="rep" title="Hidden in the menus on Afterbirth+">Repentance only</span>' : ""; }
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
   // ---- links ----------------------------------------------------------------
