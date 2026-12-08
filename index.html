@@ -270,16 +270,36 @@ footer { font-size: 14px; color: var(--pencil); text-align: center; background: 
     if (o.kind === "pad") return "Button " + v;
     return String(v);
   }
-  // a Both row (Maps and Icons tabs): one value when both maps agree
+  // a preset (Main's Teleport Rules, Trip Effect, the two map presets): the
+  // first choice all of whose settings match, as in the game, else Custom. The
+  // widget's preset reads the corner map's settings where its Sync group is on
+  function presetValue(slot, x) {
+    if (x.sync && value(slot, x.sync) === true) return value(slot, x.corner);
+    return value(slot, x.k);
+  }
+  function presetIndex(slot, o) {
+    const list = o.preset.list;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].values.every((x) => C.same(presetValue(slot, x), x.v))) return i + 1;
+    }
+    return list.length + 1;
+  }
+  // a Both row (Maps and Icons tabs), an All switch (Pickups) or a both-maps
+  // cursor row (Controls): one value when its settings agree
   function rowValue(slot, key) {
     const o = S.options[key];
+    if (o.preset) {
+      const i = presetIndex(slot, o);
+      return { text: o.choices[i - 1], changed: false, raw: String(i) };
+    }
     if (o.both) {
-      const [ck, wk] = o.both;
-      const cv = value(slot, ck), wv = value(slot, wk);
-      const co = S.options[ck];
-      const text = C.same(cv, wv) ? fmt(co, cv) : `Corner ${fmt(co, cv)} · Widget ${fmt(S.options[wk], wv)}`;
-      const changed = !C.same(cv, co.default) || !C.same(wv, S.options[wk].default);
-      return { text, changed, raw: JSON.stringify([cv, wv]) };
+      const vals = o.both.map((k) => value(slot, k));
+      const co = S.options[o.both[0]];
+      const same = vals.every((v) => C.same(v, vals[0]));
+      const text = same ? fmt(co, vals[0])
+        : o.both.length === 2 ? `Corner ${fmt(co, vals[0])} · Widget ${fmt(S.options[o.both[1]], vals[1])}` : "Mixed";
+      const changed = o.both.some((k) => !C.same(value(slot, k), S.options[k].default));
+      return { text, changed, raw: JSON.stringify(vals) };
     }
     const v = value(slot, key);
     return { text: fmt(o, v), changed: !C.same(v, o.default), raw: JSON.stringify(v ?? null) };
@@ -733,9 +753,17 @@ footer { font-size: 14px; color: var(--pencil); text-align: center; background: 
     const ob = S.options[k];
     const o = ob.both ? S.options[ob.both[0]] : ob;
     let v, mixed = false;
+    if (ob.preset) {
+      // a preset: its choices, Custom shown but not picked (it sets nothing)
+      const cur = presetIndex(slots.A, ob);
+      const id = `v-${pageId}-${k}`.replace(/[^\w-]/g, "_");
+      const opts = ob.choices.map((c, i) =>
+        `<option value="${i + 1}"${i + 1 === cur ? " selected" : ""}${i === ob.choices.length - 1 ? " disabled" : ""}>${esc(c)}</option>`).join("");
+      return `<select id="${id}" data-k="${esc(k)}" aria-label="${esc(ob.label || k)}">${opts}</select>`;
+    }
     if (ob.both) {
-      const cv = value(slots.A, ob.both[0]), wv = value(slots.A, ob.both[1]);
-      mixed = !C.same(cv, wv); v = cv;
+      const vals = ob.both.map((key) => value(slots.A, key));
+      mixed = !vals.every((x) => C.same(x, vals[0])); v = vals[0];
     } else v = value(slots.A, k);
     const id = `v-${pageId}-${k}`.replace(/[^\w-]/g, "_");
     const attrs = `id="${id}" data-k="${esc(k)}" aria-label="${esc(ob.label || k)}"`;
@@ -758,6 +786,26 @@ footer { font-size: 14px; color: var(--pencil); text-align: center; background: 
   function edited(el) {
     const k = el.dataset.k, ob = S.options[k], a = slots.A;
     if (!a || !ob) return;
+    const put = (key, v) => {
+      const ko = S.options[key];
+      if (!ko) return;
+      if (C.same(v, ko.default)) delete a.values[key]; else a.values[key] = v;
+    };
+    if (ob.preset) {
+      // a preset sets its settings; the widget's first turns its Sync groups
+      // off, the widget keeping what it showed (as the game does)
+      const p = ob.preset.list[Number(el.value) - 1];
+      if (!p) return;
+      if (ob.preset.who === "widget") {
+        for (const g of ["SyncLook", "SyncIcons"]) {
+          if (value(a, g) !== true) continue;
+          for (const [ck, wk] of S.syncGroups[g] || []) put(wk, value(a, ck));
+          put(g, false);
+        }
+      }
+      for (const x of p.values) put(x.k, x.v);
+      return afterEdit(el, a);
+    }
     const keys = ob.both ? ob.both : [k];
     const o = S.options[keys[0]];
     let v;
@@ -772,10 +820,12 @@ footer { font-size: 14px; color: var(--pencil); text-align: center; background: 
         v = Math.round(v * 1000) / 1000;
       }
     } else v = el.value === "" ? null : Math.max(0, Math.floor(Number(el.value)));
-    for (const key of keys) {
-      const ko = S.options[key];
-      if (C.same(v, ko.default)) delete a.values[key]; else a.values[key] = v;
-    }
+    for (const key of keys) put(key, v);
+    // a both-maps cursor row keeps the maps in step, as in the game
+    if (ob.sync) put(ob.sync, true);
+    afterEdit(el, a);
+  }
+  function afterEdit(el, a) {
     a.code = C.encode(S, a.values, a.vanilla) || "1";
     a.source = "Edited here";
     $("codeOutA").textContent = C.spaced(a.code);
